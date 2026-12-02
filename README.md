@@ -18,3 +18,9 @@
 * `Character Motion Kit/` : the skeleton
 
 Needs `three` (npm). The modules draw to canvas, so run them in a browser. Folders match the import paths.
+
+## Moving skeleton
+
+`Skeleton.Demo/` : a full human skeleton, every bone built in three.js code, moving inside joint limits: arms, wrists (the radius turns round the ulna), legs, back bends, neck twists, four slice limb twists and a walk.
+
+Download `Skeleton.Demo/Skeleton.Moving.html` and open it in a browser. `skeleton.js` is the source, `build.mjs` rebuilds the page. The built page includes three.js (MIT licence).
