@@ -1,5 +1,9 @@
 # 3D Rigs and Mesh, written in three.js
 
+## [▶ Watch the skeleton move](https://rezlala.github.io/3D-Rigs-Mesh/Skeleton.Demo/Skeleton.Moving.html)
+
+Plays in your browser: arms, wrists, legs, back bends, neck twists, limb twists and a walk.
+
 **Character rigs and meshes made entirely in three.js code.** No Blender files, no imported models: the skeleton, the body meshes, the hands, the skinning and the joint rules are all JavaScript you can read and change.
 
 ## What the code does
@@ -23,4 +27,4 @@ Needs `three` (npm). The modules draw to canvas, so run them in a browser. Folde
 
 `Skeleton.Demo/` : a full human skeleton, every bone built in three.js code, moving inside joint limits: arms, wrists (the radius turns round the ulna), legs, back bends, neck twists, four slice limb twists and a walk.
 
-Download `Skeleton.Demo/Skeleton.Moving.html` and open it in a browser. `skeleton.js` is the source, `build.mjs` rebuilds the page. The built page includes three.js (MIT licence).
+[Watch it live](https://rezlala.github.io/3D-Rigs-Mesh/Skeleton.Demo/Skeleton.Moving.html), or download `Skeleton.Demo/Skeleton.Moving.html` and open it in a browser. `skeleton.js` is the source, `build.mjs` rebuilds the page. The built page includes three.js (MIT licence).
