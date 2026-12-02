@@ -16,7 +16,7 @@ import * as THREE from "three";
 export const DIM = { hip: 0.75, thigh: 0.38, shin: 0.37, spine: 0.40, neck: 0.05, upper: 0.28, fore: 0.28, shoulderW: 0.17, hipW: 0.09 };
 const R = Math.PI / 180;
 
-/** Expressions (18 Nov 2026, face study section 8): the eye kind, brows [inner, outer] in face units (1 u = 1 percent of the
+/** Expressions (18 Nov 2026, face notes): the eye kind, brows [inner, outer] in face units (1 u = 1 percent of the
  *  head width; + = down; "one" lifts one brow), the default mouth, eye size, and face marks. Names and eye and mouth kinds
  *  follow the classic cartoon face set: angry inner ends down, shock both up 10 to 14 u, doubt one brow up 8 u, sad inner up. */
 export const EXPRESSIONS = {
@@ -78,6 +78,15 @@ export function makeRig(dim = DIM) {
       }
     },
     setFace() {},
+    /** turns the eyes to a world point: writes face["eyes.x"] (+ the figure's left) and face["eyes.y"] (+ up), each -1..1.
+     *  Call after the pose is set. eyeUp: the eyes above the head joint (m); full: degrees off straight ahead that read as 1 */
+    lookAt(point, { eyeUp = 0.12, full = [35, 25] } = {}) {
+      J.head.updateWorldMatrix(true, false);
+      const p = J.head.worldToLocal(new THREE.Vector3().copy(point)); p.y -= eyeUp;
+      const k = (a, most) => Math.max(-1, Math.min(1, a / R / most));
+      face["eyes.x"] = k(Math.atan2(p.x, p.z), full[0]); face["eyes.y"] = k(Math.atan2(p.y, Math.hypot(p.x, p.z)), full[1]);
+      return [face["eyes.x"], face["eyes.y"]];
+    },
   };
   return rig;
 }

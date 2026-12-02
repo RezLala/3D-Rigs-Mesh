@@ -15,6 +15,10 @@ The live version plays in your browser: arms, wrists, legs, back bends, neck twi
 * **Skinning:** every vertex tied to the joints and curves it came from, moved each frame
 * **Joint rules:** elbows point outward, hand twist held to 180 degrees, grips that curl round an object (`arm.rules.js`)
 * **Feet:** ankle, heel and toe pivots with an ankle limit (`joints3d.js`)
+* **Full body:** four spine and three neck joints, collar bones that lift and swing, twist shared along each limb, limits on every joint, and limbs that can follow the torso or hold their direction (`body.rules.js`, moves in `body.moves.js`)
+* **Corner fix:** elbows and knees stay pointed when bent and the inner side does not fold into itself (`joint.fix.js`)
+* **Limb rule:** every posed frame is checked for both arms with hands and both legs with feet, joined and on show; a frame that fails throws (`limbs.rules.js`)
+* **Face controls:** a few control values turned into shape weights, numbers only (`face.rules.js`)
 * **Look:** flat colour, one soft shade and an ink outline
 
 ## Folders

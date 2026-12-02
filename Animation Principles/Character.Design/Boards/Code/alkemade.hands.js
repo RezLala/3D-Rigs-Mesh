@@ -28,6 +28,10 @@ function digit(k, pose) {
   const turned = new THREE.Quaternion().setFromUnitVectors(open, d);
   return { base: V(0.026, 0.016, 0.004 + 0.008 * t), d, e: V(-open.y, open.x, 0).normalize().applyQuaternion(turned), k: V(0, 0, 1).addScaledVector(open, -open.z).normalize().applyQuaternion(turned), to: V(-1, 0.1, 0.25), total: 0.95 * t - 0.1, root: 0.2, len: 0.052 };
 }
+/** the palm cup at its fullest (radians), and how much of it each digit takes: index, middle, ring, little, thumb */
+const CUP = (8 * Math.PI) / 180, CUP_SHARE = [0, 0.25, 0.5, 1, 0];
+/** the same share for a palm point, by how far across the hand it sits */
+const cupAcross = (x) => { let i = 0; while (i < 3 && x < FINGERS[i + 1].x) i++; if (i === 3) return 1; const t = cl((FINGERS[i].x - x) / (FINGERS[i].x - FINGERS[i + 1].x)); return CUP_SHARE[i] + (CUP_SHARE[i + 1] - CUP_SHARE[i]) * t; };
 const REST = { curl: [0, 0, 0, 0], thumb: THUMB0, spread: SPREAD0 };
 const LINE = 28, BACK = -0.016, ON = 0.022;
 /** the digit's bent centre line, as a table: points and turns from a little behind its root to past its tip */
@@ -45,7 +49,7 @@ function path(g) {
   };
 }
 
-// ---------------- one soft surface: a low box cage, smoothed (box modelling method, 28 November) ----------------
+// ---------------- one soft surface: a low box cage, smoothed ----------------
 function cage() {
   const verts = [], faces = [];                 // a vertex: [x, y, z, palm, index, middle, ring, little, thumb]
   const add = (p, w) => { const v = [p.x, p.y, p.z, 0, 0, 0, 0, 0, 0]; for (const [k, x] of w) v[3 + k] = x; verts.push(v); return verts.length - 1; };
@@ -127,13 +131,20 @@ export function makeHand(side) {
     triangles.push(idx);
     const g = new THREE.BufferGeometry(); g.setAttribute("position", position); g.setAttribute("normal", normal); g.setAttribute("sub", sub); g.setIndex(idx); return g;
   });
-  /** w: from wristFrame(); k: size; pose: { curl: [0..1 x4], thumb 0..1, spread 0..1 } */
+  /** w: from wristFrame(); k: size; pose: { curl: [0..1 x4], thumb 0..1, spread 0..1, cup 0..1 (left out = flat palm) } */
   function update(w, k, pose) {
     const lines = [0, 1, 2, 3, 4].map((i) => path(digit(i, pose))), size = HS * k, pos = position.array, nor = normal.array, p = V(), q = V();
+    const cup = cl(pose.cup || 0) * CUP;
     const turns = Array.from({ length: 41 }, (_, i) => new THREE.Matrix4().makeRotationFromQuaternion(w.qF.clone().slerp(w.qH, i / 40)).multiply(w.B).setPosition(w.ha));
     verts.forEach((v, i) => {
       p.copy(v.p).multiplyScalar(v.palm);
       for (const [d, weight, s, a, b] of v.bound) p.addScaledVector(lines[d](s, a, b, q), weight);
+      if (cup) {
+        // the palm cups: the little finger's side comes a little toward the palm, the next two follow by half and a quarter
+        const share = v.bound.reduce((t, [d, weight]) => t + weight * CUP_SHARE[d], v.palm * cupAcross(v.p.x)), turn = cup * share * smooth(-0.005, 0.045, v.p.y);
+        const x = p.x - FINGERS[1].x, c = Math.cos(turn), s = Math.sin(turn);
+        p.x = FINGERS[1].x + x * c + p.z * s; p.z = p.z * c - x * s;
+      }
       p.multiplyScalar(size).applyMatrix4(turns[Math.round(40 * smooth(...BEND, v.p.y))]).toArray(pos, i * 3);
     });
     nor.fill(0);

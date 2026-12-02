@@ -1,16 +1,19 @@
-// The weighted skin for three base men A, B, C, a copy of short4.rig.js, after soldiers.rig.js: the mesh (short4.3d.js)
+// The weighted skin for Three base men A, B, C (2 December 2026), a copy of short4.rig.js, after soldiers.rig.js: the mesh (short4.3d.js)
 // is built ONCE in a rest pose, every vertex is tied to the curves and joints it came from, and each frame only moves the
 // vertices. The short jacket and the trouser seat ride partly on the two thighs below the hip joint, so a raised or
 // kneeling leg takes its side with it. Hands: Alkemade's, five fingers. Same calls as makeAlkemade:
 //   const T = makeA()  or  makeB()  or  makeC();  then pose, wrist, skinTo, draw
 //   skinTo also takes raw: 0 (cream) .. 1 (red) for the thrower's bare hands, and hat: metres (the captain's cap)
 import * as THREE from "three";
+import { limbGuard } from "../../../Code/limbs.rules.js";   // hard rule: both arms and both legs, joined and on show, every frame
+import { bendData, fixPoint } from "../../../Code/joint.fix.js";
 import { makeRig } from "../../../../Character%20Motion%20Kit/rig_core.js";
 import { flat, marker, picture } from "./teller3d.js";
 import { makeHand, wristFrame, wristFor } from "./alkemade.hands.js";
 import { ARM_LIMITS, swivelArm, checkArms as checkArmsOf, clampWrist, gripPose } from "../../../Code/arm.rules.js";   // the arm rules every rig shares (elbow outward, 180 degree wrist, grip)
 import { A, B, C, SPECS, BIND, FOOT_DROP, figure, jointsFor, faceTexture } from "./short4v2.3d.js";
 import { footFrame, footWeights, toeHinge } from "../../../Code/joints3d.js";
+import { fullBody, handShape, depthInBody, handGap, forearmPoints } from "../../../Code/body.rules.js";   // four spine joints, three neck joints, collar bones, shared limb twist, limits
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -19,11 +22,12 @@ const N = 48;   // samples along each bendable curve
 const bez = (p) => (p.length === 4 ? new THREE.CubicBezierCurve3(...p) : new THREE.QuadraticBezierCurve3(...p));
 function curves(j, delta) {
   const mix = (a, b, f) => (t) => a.clone().slerp(b, f(t));
+  const t = j.turns || {};   // set by the full body pose: the turn along each curve, joint by joint and slice by slice
   return {
-    torso: { pts: j.spine, turn: mix(delta.root, delta.chest, (t) => smooth(0.15, 0.85, t)) },
-    neck: { pts: j.neckPts, turn: mix(delta.chest, delta.head, (t) => smooth(0, 1, t)) },
-    arm0: { pts: j.arms[0].pts, turn: () => delta.chest }, arm1: { pts: j.arms[1].pts, turn: () => delta.chest },
-    leg0: { pts: j.legs[0].pts, turn: () => delta.root }, leg1: { pts: j.legs[1].pts, turn: () => delta.root },
+    torso: { pts: j.spine, turn: t.torso || mix(delta.root, delta.chest, (u) => smooth(0.15, 0.85, u)) },
+    neck: { pts: j.neckPts, turn: t.neck || mix(delta.chest, delta.head, (u) => smooth(0, 1, u)) },
+    arm0: { pts: j.arms[0].pts, turn: t.arm0 || (() => delta.chest) }, arm1: { pts: j.arms[1].pts, turn: t.arm1 || (() => delta.chest) },
+    leg0: { pts: j.legs[0].pts, turn: t.leg0 || (() => delta.root) }, leg1: { pts: j.legs[1].pts, turn: t.leg1 || (() => delta.root) },
   };
 }
 const sample = (c) => { const b = bez(c.pts); return { p: b.getPoints(N), t: Array.from({ length: N + 1 }, (_, i) => b.getTangent(i / N)) }; };
@@ -118,9 +122,10 @@ export function makeCharacter(spec) {
   const faceFor = (f) => { const key = [f.mood, f.look, f.lookY, f.lid, f.brow].join("|"); if (!faces.has(key)) faces.set(key, faceTexture(spec, f)); return faces.get(key); };
 
   // ---------- posing the kit's skeleton ----------
-  const J = rig.J, CH = ["root.x", "root.y", "root.z", "root.ry", "root.rz", "spine.x", "spine.y", "spine.z", "head.x", "head.y", "head.z", "shoulders", "armL.x", "armL.z", "elbowL", "armR.x", "armR.z", "elbowR", "legL.x", "legL.z", "kneeL", "legR.x", "legR.z", "kneeR"];
+  const J = rig.J, full = fullBody(rig, BIND.bend), CH = ["root.x", "root.y", "root.z", "root.ry", "root.rz", "spine.x", "spine.y", "spine.z", "head.x", "head.y", "head.z", "shoulders", "armL.x", "armL.z", "elbowL", "armR.x", "armR.z", "elbowR", "legL.x", "legL.z", "kneeL", "legR.x", "legR.z", "kneeR"];
   // tw = the upper arm turning on itself (+ swings the forearm outward), sink = the head dropping into the collar (metres)
   const apply = (c, yaw, at = [0, 0, 0]) => {
+    full.reset();
     for (const k of CH) rig.setChannel(k, c[k] || 0);
     J.armR.rotation.y = (-(c.twR || 0) * Math.PI) / 180; J.armL.rotation.y = ((c.twL || 0) * Math.PI) / 180; J.neck.position.y = spec.dim.neck - (c.sink || 0);
     rig.place(at, yaw); rig.object.updateMatrixWorld(true);
@@ -177,12 +182,16 @@ export function makeCharacter(spec) {
       const s = sample(c), r = restS[name];
       live[name] = { p: s.p, M: s.t.map((t, i) => { const base = c.turn(i / N), carried = r.t[i].clone().applyQuaternion(base); const q = Q().setFromUnitVectors(carried, t).multiply(base); return new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)).elements; }) };
     }
+    // the elbow and knee shape fix: only a pose from body() carries bends
+    const fixed = {};
+    for (const name in j.bends || {}) { const x = bendData(live[name].p, j.bends[name]); if (x) fixed[name] = x; }
     const now = { head: headM(j), shoe0: footFrame(j.legs[0]), shoe1: footFrame(j.legs[1]) }, move = {};
     for (const k in now) move[k] = now[k].clone().multiply(rigidRest[k].clone().invert());
     move.hat = now.head.clone().multiply(new THREE.Matrix4().makeTranslation(0, m.hat || 0, 0)).multiply(rigidRest.head.clone().invert());
     for (const k of BONES) move[k] = j.bones[k].clone().multiply(boneRest[k]);
     for (const i of [0, 1]) move["tip" + i] = toeHinge(now["shoe" + i], rigidRest["shoe" + i], BALL, FOOT_DROP, m.toes?.[i] || 0);
     const nm = {}; for (const k in move) nm[k] = new THREE.Matrix3().setFromMatrix4(move[k]);
+    const rise = m.lift ?? j.shrug, lift = rise && (Array.isArray(rise) ? rise : [rise, rise]);   // metres each shoulder carries the cloth up (R, L)
     const v = V(), n = V(), at = V(), nn = V(), sum = V(), sumN = V();
     for (const it of items) {
       const pos = it.mesh.geometry.attributes.position.array, nor = it.mesh.geometry.attributes.normal.array;
@@ -197,12 +206,13 @@ export function makeCharacter(spec) {
             const A = L.M[a], C = L.M[a + 1], e = A.map((x, q) => x + (C[q] - x) * t);
             at.copy(L.p[a]).lerp(L.p[a + 1], t);
             nn.set(e[0] * v.x + e[3] * v.y + e[6] * v.z, e[1] * v.x + e[4] * v.y + e[7] * v.z, e[2] * v.x + e[5] * v.y + e[8] * v.z).add(at); v.copy(nn);
+            if (fixed[f.name]) fixPoint(v, at, k / N, fixed[f.name]);
             nn.set(e[0] * n.x + e[3] * n.y + e[6] * n.z, e[1] * n.x + e[4] * n.y + e[7] * n.z, e[2] * n.x + e[5] * n.y + e[8] * n.z); n.copy(nn);
           } else { v.applyMatrix4(move[f.name]); n.applyMatrix3(nm[f.name]); }
           sum.addScaledVector(v, w); sumN.addScaledVector(n, w); total += w;
         }
         sum.divideScalar(total || 1); sumN.normalize();
-        if (it.lift && m.lift) sum.addScaledVector(j.chestUp, m.lift * (it.lift[0][i] + it.lift[1][i]));
+        if (it.lift && lift) sum.addScaledVector(j.chestUp, lift[0] * it.lift[0][i] + lift[1] * it.lift[1][i]);
         pos[i * 3] = sum.x; pos[i * 3 + 1] = sum.y; pos[i * 3 + 2] = sum.z; nor[i * 3] = sumN.x; nor[i * 3 + 1] = sumN.y; nor[i * 3 + 2] = sumN.z;
       }
       it.mesh.geometry.attributes.position.needsUpdate = true; it.mesh.geometry.attributes.normal.needsUpdate = true;
@@ -217,9 +227,61 @@ export function makeCharacter(spec) {
     u.headInv.value = group.matrixWorld.clone().multiply(now.head).multiply(B.headScale).invert();
     const to = (m.eye || V(0, 0, 1)).clone().transformDirection(u.headInv.value), a = Math.atan2(to.x, to.z), side = cl(Math.abs(a), 0, Math.PI / 2);
     u.turn.value = Math.sign(a) * side * smooth(0.45, 1.40, side);
+    guard.check(m.j, m.time);
+    return { fixed };
+  }
+  // ---------- the full body (Code/body.rules.js): every joint, inside its limits ----------
+  const SIZES = { head: spec.head.skull.map((r) => r * spec.k), torso: spec.torso, leg: spec.leg.r,
+    brim: spec.cap ? { y: 0.17 * spec.k, r: 0.214 * spec.k, half: 0.046 * spec.k } : spec.pillbox || spec.name === "A" || spec.name === "C" ? null : { y: 0.094 * spec.k, r: 0.30 * spec.k, half: 0.0125 * spec.k } };
+  const handPoints = (i) => { const a = hands[i].geos[0].attributes.position; return Array.from({ length: a.count }, (_, k) => V().fromBufferAttribute(a, k)); };
+  // the underside of each foot as built, in the foot's own frame: what stands on the floor
+  const soles = [0, 1].map((i) => {
+    const back = rigidRest["shoe" + i].clone().invert(), pts = [];
+    for (const it of items) if (new RegExp("^(boot|sole|foot|toe)" + i + "$").test(it.p.name)) for (let k = 0; k < it.count; k++) { const v = V().fromArray(it.base, k * 3).applyMatrix4(back); if (v.y < -FOOT_DROP + 0.02) pts.push(v); }
+    return pts.filter((_, k) => k % 3 === 0);
+  });
+  /** P: flat pose in degrees (body.rules.js BODY_LIMITS; moves in body.moves.js). o: { yaw, at, walk, lift, clear, fix }.
+   *  Returns { j, hands, toes, used, clipped, cleared, unbent, depth, gap }; then skinTo({ j: r.j, hands: r.hands, toes: r.toes, ... }).
+   *  Unless clear is false, an arm whose hand or forearm would sit inside the head, hat, body, a thigh or the other hand is tilted out (cleared,
+   *  degrees), and if that is not enough its elbow opens (unbent, degrees). For a move, pass fix from steadyClear() so the
+   *  correction changes smoothly. */
+  function body(P, o = {}) {
+    const spread = [0, 0], unbent = [0, 0];
+    const attempt = () => {
+      const Pn = { ...P }; ["R", "L"].forEach((s, i) => { if (unbent[i]) Pn["elbow" + s] = Math.max(0, (P["elbow" + s] || 0) - unbent[i]); });
+      const r = full.pose(Pn, { ...o, walk: o.walk ?? P.walk, spread, joints: (S) => jointsFor(spec, rig, S), soles, ball: spec.foot.ball, drop: FOOT_DROP, toeOut: BIND.toe });
+      const u = r.used, shapes = ["R", "L"].map((s, i) => ({ ...handShape(u["curl" + s]), frame: wrist(i, r.j.arms[i], { roll: u["twist" + s], bend: u["wFlex" + s], side: u["wSide" + s] }) }));
+      hands.forEach((h, i) => h.update(shapes[i].frame, spec.hand, shapes[i]));
+      const pts = [0, 1].map((i) => handPoints(i).filter((_, k) => k % 2 === 0)), depth = pts.map((p, i) => depthInBody(r.j, SIZES, [...p, ...forearmPoints(r.j.arms[i], spec.arm.r[1] + (spec.jacketed ? 0.011 : 0))]));
+      return { ...r, hands: shapes, cleared: [...spread], unbent: [...unbent], depth, gap: handGap(...pts) };
+    };
+    if (o.fix) { spread.splice(0, 2, ...o.fix.spread); unbent.splice(0, 2, ...o.fix.unbent); return attempt(); }
+    let r = attempt();
+    if (o.clear === false) return r;
+    const clear = (r, i) => r.depth[i] <= 0.004 && r.gap >= 0.006;
+    const MOST = 45, last = [null, null];
+    for (let go = 0; go < 40; go++) {
+      const inside = [0, 1].filter((i) => !clear(r, i));
+      if (!inside.length) break;
+      let moved = false;
+      for (const i of inside) {
+        if (spread[i] < MOST) { last[i] = [spread, spread[i]]; spread[i] += 3; moved = true; }
+        else if (unbent[i] < (P["elbow" + "RL"[i]] || 0)) { last[i] = [unbent, unbent[i]]; unbent[i] += 6; moved = true; }
+      }
+      if (!moved) break;
+      r = attempt();
+    }
+    // come back to the least change that is still clear, so the move stays smooth from frame to frame
+    for (const i of [0, 1]) if (last[i] && clear(r, i)) {
+      const [list, from] = last[i]; let lo = from, hi = list[i];
+      for (let n = 0; n < 3; n++) { list[i] = (lo + hi) / 2; if (clear(attempt(), i)) hi = list[i]; else lo = list[i]; }
+      list[i] = hi;
+    }
+    return last.some(Boolean) ? attempt() : r;
   }
   const meshes = [...items.map((it) => it.mesh), ...hands.flatMap((h) => h.meshes)];
-  return { spec, rig, rest, scene, group, meshes, soft, thin, pose, wrist, gripHand, checkArms, skinTo, apply, foot, draw: (view, extra = []) => picture(scene, [...meshes, ...extra], [], { ...view, soft, thin }) };
+  const guard = limbGuard({ who: Object.keys(SPECS).find((n) => SPECS[n] === spec) || "base man", items, hands, group, sizes: SIZES });
+  return { spec, rig, rest, scene, group, meshes, soft, thin, body, handPoints, sizes: SIZES, pose, wrist, gripHand, checkArms, skinTo, apply, foot, draw: (view, extra = []) => picture(scene, [...meshes, ...extra], [], { ...view, soft, thin }), limbs: guard };
 }
 export const makeA = () => makeCharacter(A);
 export const makeB = () => makeCharacter(B);

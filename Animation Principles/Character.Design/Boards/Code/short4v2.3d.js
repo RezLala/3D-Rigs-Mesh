@@ -1,4 +1,4 @@
-// Three base men in 3D: A the tall thin one with a quiff,
+// Three base men in 3D (2 December 2026), from the 2D sheet: A the tall thin one with a quiff,
 // B the round one, always in a plain base hat, with a moustache, C the darker one with hair in one smooth piece and round glasses.
 // Alkemade's method as short4.3d.js (same skeleton, joints, feet, hands): smooth distance shapes, one mesh per colour, ink
 // drawn from the picture, the face painted once on the front of the head. Only sizes, colours and clothes change:
