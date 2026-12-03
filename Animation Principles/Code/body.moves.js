@@ -1,5 +1,6 @@
-// The seven moves of the moving skeleton (Arms, Wrists and hands, Legs, Back bends, Neck twists, Limb twists, Walk), as
+// The six moves of the moving skeleton (Arms, Wrists and hands, Legs, Back bends, Neck twists, Limb twists), as
 // flat poses in degrees for body.rules.js. MOVES[i].at(seconds) -> P. Same numbers as Skeleton.Demo/skeleton.js.
+// Walking and running are not here: use WALK and RUN in gait.moves.js.
 // ------------------------------------------------------------------ the moves
 const ease = (u) => u * u * (3 - 2 * u);
 /** value through [seconds, value] keys */
@@ -45,14 +46,5 @@ export const MOVES = [
     both(P, "shAbd", k(t, [0, 0], [1, 45], [11, 45], [12, 0])); both(P, "twist", k(t, [1, 0], [2.4, 85], [4, -85], [5, 0]));
     both(P, "shRot", k(t, [5, 0], [6, 75], [7.4, -60], [8.4, 0])); both(P, "hipRot", k(t, [8.4, 0], [9.2, 40], [10.4, -40], [11.2, 0]));
     both(P, "footRot", k(t, [1, 0], [2.4, 25], [4, -25], [5, 0])); both(P, "hipAbd", 6); both(P, "curl", 10); both(P, "elbow", 10); return P; } },
-  { name: "Walk", note: "Arms swing against the legs, hips and chest turn against each other", length: 9.6, at(t) {
-    const P = { walk: true }, w = t * Math.PI * 2 / 1.2;
-    for (const [side, ph] of [["L", 0], ["R", Math.PI]]) {
-      const a = w + ph, swing = Math.max(0, Math.cos(a));
-      P["hipFlex" + side] = 4 + 24 * Math.sin(a); P["knee" + side] = 6 + 58 * swing * swing + 10 * Math.max(0, Math.sin(a - 1.9)) ;
-      P["ankle" + side] = 6 * Math.sin(a + 1.4) - 8 * Math.max(0, -Math.sin(a + 0.5)); P["toe" + side] = 30 * Math.max(0, -Math.sin(a - 0.3));
-      P["shFlex" + side] = -18 * Math.sin(a) + 3; P["elbow" + side] = 18 + 14 * Math.max(0, -Math.sin(a)); P["shAbd" + side] = 2; P["curl" + side] = 25;
-    }
-    P.pelvisTurn = -6 * Math.sin(w); P.spineTurn = 10 * Math.sin(w); P.neckTurn = -4 * Math.sin(w); P.spineBend = 4; return P; } },
 ];
 

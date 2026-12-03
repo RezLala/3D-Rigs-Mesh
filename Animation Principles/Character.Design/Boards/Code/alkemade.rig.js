@@ -1,4 +1,4 @@
-// Alkemade's weighted skin (28 November 2026), after teller.rig.js: the mesh (alkemade3d.js) is built ONCE in a rest pose,
+// Alkemade's weighted skin, after teller.rig.js: the mesh (alkemade3d.js) is built ONCE in a rest pose,
 // every vertex is tied to the curves and joints it came from, and each frame only moves the vertices. The wave in his hair
 // takes a lag angle for follow through. Skeleton: Character Motion Kit rig_core.js, not changed.
 import * as THREE from "three";
@@ -128,9 +128,17 @@ export function makeAlkemade(o = {}) {
   /** S: { c, yaw, at, bow, wrist, toe, pitch, arms?, targets? } -> joints */
   function pose(S, was) {
     apply(S.c, S.yaw, S.at);
+    // optional S.hips [tip forward, turn] degrees: the whole back leans from the pelvis as one straight line
+    if (S.hips) { J.hips.rotation.set((S.hips[0] * Math.PI) / 180, (S.hips[1] * Math.PI) / 180, 0); rig.object.updateMatrixWorld(true); }
     if (S.arms) { S.armError = S.arms.map((a, i) => (a && a.w > 0 ? reachArm("RL"[i], a.target, a.w, S.c) : 0)); rig.object.updateMatrixWorld(true); S.armSwivel = S.arms.map((a, i) => (a && a.w > 0 && S.swivel !== false ? swivelArm(J, "RL"[i]) : 0)); }
+    // optional S.drop [right, left] degrees: that elbow swings down toward the side about the shoulder to wrist line (a palm up carry). The wrist does not move
+    if (S.drop) { S.drop.forEach((deg, i) => { if (!deg) return; const s = "RL"[i], node = J["arm" + s], A = node.getWorldPosition(V()), a = J["hand" + s].getWorldPosition(V()).sub(A).normalize(), was = node.quaternion.clone(), pq = node.parent.getWorldQuaternion(Q()), wq = node.getWorldQuaternion(Q());
+      const turn = (sign) => { node.quaternion.copy(pq.clone().invert().multiply(Q().setFromAxisAngle(a, (sign * deg * Math.PI) / 180).multiply(wq))); node.updateMatrixWorld(true); return J["elbow" + s].getWorldPosition(V()).y; };
+      const plus = turn(1), minus = turn(-1); if (plus < minus) turn(1); }); rig.object.updateMatrixWorld(true); }
     if (S.targets) { reach("R", S.targets[0], S.c, S.kneeMin); reach("L", S.targets[1], S.c, S.kneeMin); rig.object.updateMatrixWorld(true); }
-    return jointsA(rig, { ...S, sharp: true }, was);
+    const j = jointsA(rig, { ...S, sharp: true }, was);
+    if (S.hips) { const q = J.hips.getWorldQuaternion(Q()), up = V(0, 1, 0).applyQuaternion(q); j.spine = [j.hips.clone().addScaledVector(up, -0.075), j.hips.clone().addScaledVector(up, 0.11), j.spine[2], j.spine[3]]; j.rootQ = q; }
+    return j;
   }
   /** i: 0 right, 1 left; arm: that arm from joints(); angles: { roll, bend, side }. Call while the rig holds that pose */
   const wrist = (i, arm, angles) => {

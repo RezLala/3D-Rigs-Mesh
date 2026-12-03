@@ -1,4 +1,4 @@
-// Alkemade's hands (28 November 2026), a copy of teller.hands.js with the wrist rebuilt:
+// Alkemade's hands, a copy of teller.hands.js with the wrist rebuilt:
 //  * the hand sits ON THE FOREARM: three angles at the wrist (roll, any number of degrees; bend; side), never loose vectors
 //  * ONE soft surface: a low box cage (palm, fingers and thumb grown out of it) smoothed twice; round at the wrist, which
 //    starts inside the cuff and curves with it, so no break shows
@@ -18,15 +18,25 @@ const BEND = [-0.022, 0.02];
 // index, middle, ring, little (from the thumb side)
 const FINGERS = [{ x: 0.0315, len: 0.057, fan: 0.36, r: 0.0122 }, { x: 0.0107, len: 0.065, fan: 0.1, r: 0.0124 }, { x: -0.0104, len: 0.061, fan: -0.16, r: 0.0122 }, { x: -0.0308, len: 0.047, fan: -0.44, r: 0.0112 }];
 
+// Joint by joint control. All optional; a pose without them draws exactly as before.
+//   joints      [index, middle, ring, little], each [knuckle, middle joint, tip] in degrees (+ folds to the palm), or null to keep curl
+//   splay       [4] degrees each finger leans on its own, + toward the thumb, added to spread
+//   thumbJoints [middle joint, tip] of the thumb in degrees
+//   cross       0..1 the thumb swings across the palm toward the little finger
+export const JOINT_LIMIT = { knuckle: [-20, 90], mid: [0, 105], tip: [-5, 80], splay: [-15, 15], thumbMid: [-10, 70], thumbTip: [-20, 85] };
+/** where each joint sits, as a share of the finger's length (knuckle, middle, tip); the thumb's in metres along it */
+export const JOINT_AT = [0.07, 0.47, 0.76];
+const THUMB_AT = [0.019, 0.041], D2R = Math.PI / 180, held = (v, [a, b]) => cl(v || 0, a, b) * D2R;
 /** one digit's line for a pose: where it starts, its direction, the two axes across it, and how it bends. k: 0..3 fingers, 4 thumb */
 function digit(k, pose) {
   if (k < 4) {
-    const f = FINGERS[k], a = f.fan * pose.spread, d = V(Math.sin(a), Math.cos(a), 0), e = V(Math.cos(a), -Math.sin(a), 0);
-    return { base: V(f.x * (0.9 + 0.1 * pose.spread), 0.058, 0.001), d, e, k: V(0, 0, 1), to: V(0, 0, 1), total: 3.05 * cl(pose.curl[k], -0.06, 1), root: 0.3, len: f.len };
+    const f = FINGERS[k], a = f.fan * pose.spread + held(pose.splay?.[k], JOINT_LIMIT.splay), d = V(Math.sin(a), Math.cos(a), 0), e = V(Math.cos(a), -Math.sin(a), 0);
+    return { base: V(f.x * (0.9 + 0.1 * pose.spread), 0.058, 0.001), d, e, k: V(0, 0, 1), to: V(0, 0, 1), total: 3.05 * cl(pose.curl[k], -0.06, 1), root: 0.3, len: f.len, hinges: pose.joints?.[k] && [JOINT_LIMIT.knuckle, JOINT_LIMIT.mid, JOINT_LIMIT.tip].map((lim, j) => [j ? JOINT_AT[j] * f.len : 0.004, held(pose.joints[k][j], lim), j === 0 ? 0.013 : j === 1 ? 0.009 : 0.008]) };
   }
-  const t = cl(pose.thumb), open = V(0.86, 0.52, 0.05).normalize(), d = open.clone().lerp(V(-0.2, 0.84, 0.5).normalize(), t).normalize();
-  const turned = new THREE.Quaternion().setFromUnitVectors(open, d);
-  return { base: V(0.026, 0.016, 0.004 + 0.008 * t), d, e: V(-open.y, open.x, 0).normalize().applyQuaternion(turned), k: V(0, 0, 1).addScaledVector(open, -open.z).normalize().applyQuaternion(turned), to: V(-1, 0.1, 0.25), total: 0.95 * t - 0.1, root: 0.2, len: 0.052 };
+  const t = cl(pose.thumb), open = V(0.86, 0.52, 0.05).normalize(), d = open.clone().lerp(V(-0.2, 0.84, 0.5).normalize(), t).normalize(), cross = cl(pose.cross || 0), to = V(-1, 0.1, 0.25);
+  if (cross) { d.lerp(V(-0.8, 0.5, 0.45).normalize(), cross).normalize(); to.lerp(V(-0.25, 0.35, -0.9), cross); }
+  const turned = new THREE.Quaternion().setFromUnitVectors(open, d), own = pose.thumbJoints || (cross ? [(0.95 * t - 0.1) * 11, (0.95 * t - 0.1) * 46] : null);
+  return { base: V(0.026, 0.016, 0.004 + 0.008 * t + 0.006 * cross), d, e: V(-open.y, open.x, 0).normalize().applyQuaternion(turned), k: V(0, 0, 1).addScaledVector(open, -open.z).normalize().applyQuaternion(turned), to, total: 0.95 * t - 0.1, root: 0.2, len: 0.052, hinges: own && [JOINT_LIMIT.thumbMid, JOINT_LIMIT.thumbTip].map((lim, j) => [THUMB_AT[j], held(own[j], lim), 0.008]) };
 }
 /** the palm cup at its fullest (radians), and how much of it each digit takes: index, middle, ring, little, thumb */
 const CUP = (8 * Math.PI) / 180, CUP_SHARE = [0, 0.25, 0.5, 1, 0];
@@ -37,7 +47,8 @@ const LINE = 28, BACK = -0.016, ON = 0.022;
 /** the digit's bent centre line, as a table: points and turns from a little behind its root to past its tip */
 function path(g) {
   const axis = g.d.clone().cross(g.to).normalize(), from = BACK, span = g.len + ON - BACK, P = [], Q = [];
-  const turn = (s) => new THREE.Quaternion().setFromAxisAngle(axis, g.total * (g.root * smooth(-0.1, 0.3, s / g.len) + (1 - g.root) * cl(s / g.len)));
+  const angle = g.hinges ? (s) => g.hinges.reduce((sum, [at, a, w]) => sum + a * smooth(at - w, at + w, s), 0) : (s) => g.total * (g.root * smooth(-0.1, 0.3, s / g.len) + (1 - g.root) * cl(s / g.len));
+  const turn = (s) => new THREE.Quaternion().setFromAxisAngle(axis, angle(s));
   const p = g.base.clone().addScaledVector(g.d, from);
   for (let i = 0; i <= LINE; i++) { P.push(p.clone()); Q.push(turn(from + (span * i) / LINE)); p.addScaledVector(g.d.clone().applyQuaternion(turn(from + (span * (i + 0.5)) / LINE)), span / LINE); }
   /** the point at (s along, a across, b through) */
@@ -70,7 +81,7 @@ function cage() {
   for (let c = 0; c < 8; c++) faces.push([F[0][c], B[0][c], B[0][c + 1], F[0][c + 1]]);
   /** grow a digit out of a loop of six: rings [along, half width, half depth, weight on the digit] */
   const grow = (loop, k, rings) => {
-    const g = digit(k, REST), at = path({ ...g, total: 0 });
+    const g = digit(k, REST), at = path({ ...g, total: 0, hinges: null });
     let L = loop;
     for (const [s, w, h, hold = 1] of rings) {
       const N = [[w, h * 0.82], [0, h], [-w, h * 0.82], [-w, -h * 0.82], [0, -h], [w, -h * 0.82]].map(([a, b]) => add(at(s, a, b, V()), [[k + 1, hold], [0, 1 - hold]]));
@@ -131,7 +142,7 @@ export function makeHand(side) {
     triangles.push(idx);
     const g = new THREE.BufferGeometry(); g.setAttribute("position", position); g.setAttribute("normal", normal); g.setAttribute("sub", sub); g.setIndex(idx); return g;
   });
-  /** w: from wristFrame(); k: size; pose: { curl: [0..1 x4], thumb 0..1, spread 0..1, cup 0..1 (left out = flat palm) } */
+  /** w: from wristFrame(); k: size; pose: { curl: [0..1 x4], thumb 0..1, spread 0..1, cup 0..1 (left out = flat palm), and the joint controls above (joints, splay, thumbJoints, cross) } */
   function update(w, k, pose) {
     const lines = [0, 1, 2, 3, 4].map((i) => path(digit(i, pose))), size = HS * k, pos = position.array, nor = normal.array, p = V(), q = V();
     const cup = cl(pose.cup || 0) * CUP;

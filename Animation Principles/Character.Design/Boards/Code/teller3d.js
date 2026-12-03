@@ -292,7 +292,7 @@ export function picture(scene, meshes, feet, o) {
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const v = raw[i + dy * W + dx]; if (!count[v]) seen.push(v); count[v]++; }
     for (const v of seen) if (count[v] > count[best]) best = v;
     for (const v of seen) count[v] = 0;
-    if (best !== id[i] && best && raw[i]) { id[i] = best; for (const j of [i - 1, i + 1, i - W, i + W, i - 2, i + 2, i - 2 * W, i + 2 * W]) if (raw[j] === best) { z[i] = z[j]; break; } }
+    if (best !== id[i] && best && raw[i] && !o.bare?.has(raw[i]) && !o.bare?.has(best)) { id[i] = best; for (const j of [i - 1, i + 1, i - W, i + W, i - 2, i + 2, i - 2 * W, i + 2 * W]) if (raw[j] === best) { z[i] = z[j]; break; } }
   }
   const ink = document.createElement("canvas"); ink.width = W; ink.height = Hh; const ig = ink.getContext("2d"), img = ig.createImageData(W, Hh), a = img.data;
   const rgb = [1, 3, 5].map((k) => parseInt(INK.slice(k, k + 2), 16));
@@ -301,10 +301,11 @@ export function picture(scene, meshes, feet, o) {
   const put = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= Hh) return; const k = (y * W + x) * 4; a[k] = rgb[0]; a[k + 1] = rgb[1]; a[k + 2] = rgb[2]; a[k + 3] = 255; };
   const drops = new Uint8Array(N);
   for (let y = 2; y < Hh - 2; y++) for (let x = 2; x < W - 2; x++) {
-    const i = y * W + x; if (!id[i]) continue;
+    const i = y * W + x; if (!id[i] || o.bare?.has(id[i])) continue;   // o.bare: parts drawn with no ink (hair thin things)
     for (const [step, back] of [[1, -1], [W, -W], [-1, 1], [-W, W]]) {
       const j = i + step;
       if (!id[j]) { for (const [ox, oy] of low) for (const [dx, dy] of (o.thin?.has(id[i]) ? fine : outer)) { const u = x + dx + ox, v = y + dy + oy; if (!id[v * W + u]) put(u, v); } continue; }
+      if (o.bare?.has(id[j])) continue;
       // a line where one part meets another, or where the near surface drops away to one behind it
       const jump = z[j] - z[i], smooth = z[i] - z[i + back];
       if (o.soft?.has(id[i] * 256 + id[j])) { if (jump > 0.0065) drops[i] = 1; continue; }
