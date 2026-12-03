@@ -223,7 +223,7 @@ export function makeAlkemade(o = {}) {
       const r = full.pose(Pn, { ...o, walk: o.walk ?? P.walk, spread, joints: (S) => jointsA(rig, S), soles, ball: SOLE.ball, drop: FOOT_DROP, toeOut: BIND.toe });
       const u = r.used, shapes = ["R", "L"].map((s, i) => ({ ...handShape(u["curl" + s]), frame: wrist(i, r.j.arms[i], { roll: u["twist" + s], bend: u["wFlex" + s], side: u["wSide" + s] }) }));
       hands.forEach((h, i) => h.update(shapes[i].frame, HAND, shapes[i]));
-      const pts = [0, 1].map((i) => handPoints(i).filter((_, k) => k % 2 === 0)), depth = pts.map((p, i) => depthInBody(r.j, SIZES, [...p, ...forearmPoints(r.j.arms[i], 0.042)]));
+      const pts = [0, 1].map((i) => handPoints(i).filter((_, k) => k % 2 === 0)), depth = pts.map((p, i) => depthInBody(r.j, SIZES, [...p, ...forearmPoints(r.j.arms[i], 0.047)]));
       return { ...r, hands: shapes, cleared: [...spread], unbent: [...unbent], depth, gap: handGap(...pts) };
     };
     if (o.fix) { spread.splice(0, 2, ...o.fix.spread); unbent.splice(0, 2, ...o.fix.unbent); return attempt(); }
